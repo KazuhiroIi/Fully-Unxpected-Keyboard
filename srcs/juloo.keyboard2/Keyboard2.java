@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build.VERSION;
@@ -295,6 +297,10 @@ public class Keyboard2 extends InputMethodService
 
   private void updateSoftInputWindowLayoutParams() {
     final Window window = getWindow().getWindow();
+    // PoC: Make the window background transparent so the app behind (e.g.
+    // Termux) is visible through the semi-transparent keyboard.
+    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+    window.setNavigationBarColor(Color.TRANSPARENT);
     // On API >= 35, Keyboard2View behaves as edge-to-edge
     // APIs 30 to 34 have visual artifact when edge-to-edge is enabled
     if (VERSION.SDK_INT >= 35)
@@ -388,6 +394,28 @@ public class Keyboard2 extends InputMethodService
   {
     /* Entirely disable fullscreen mode. */
     return false;
+  }
+
+  @Override
+  public void onComputeInsets(InputMethodService.Insets outInsets)
+  {
+    super.onComputeInsets(outInsets);
+    // PoC: The keyboard is a semi-transparent overlay drawn over the app.
+    // Report the whole window as the IME area so the app behind is neither
+    // resized nor panned. The keyboard itself must stay touchable, which
+    // would otherwise be derived from [visibleTopInsets], hence the explicit
+    // touchable region.
+    View decor = getWindow().getWindow().getDecorView();
+    int window_height = decor.getHeight();
+    if (window_height > 0)
+    {
+      int keyboard_top = outInsets.visibleTopInsets;
+      outInsets.contentTopInsets = window_height;
+      outInsets.visibleTopInsets = window_height;
+      outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION;
+      outInsets.touchableRegion.set(0, keyboard_top, decor.getWidth(),
+          window_height);
+    }
   }
 
   @Override

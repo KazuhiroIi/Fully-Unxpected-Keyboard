@@ -169,8 +169,10 @@ public final class Config
     // Label brightness is used as the alpha channel
     labelBrightness = _prefs.getInt("label_brightness", 100) * 255 / 100;
     // Keyboard opacity
-    keyboardOpacity = _prefs.getInt("keyboard_opacity", 100) * 255 / 100;
-    keyOpacity = _prefs.getInt("key_opacity", 100) * 255 / 100;
+    // PoC: semi-transparent by default so the app behind is visible through
+    // the keys (tunable with the opacity settings).
+    keyboardOpacity = _prefs.getInt("keyboard_opacity", 30) * 255 / 100;
+    keyOpacity = _prefs.getInt("key_opacity", 50) * 255 / 100;
     keyActivatedOpacity = _prefs.getInt("key_activated_opacity", 100) * 255 / 100;
     // keyboard border settings
     borderConfig = _prefs.getBoolean("border_config", false);
@@ -183,7 +185,9 @@ public final class Config
     float base_height = Math.min(dm.heightPixels, dm.widthPixels * 16.f / 9.f);
     keyboard_rows_height_pixels = (int)(base_height * keyboardHeightPercent / 395);
     horizontal_margin =
-      get_dip_pref_oriented(dm, "horizontal_margin", 3, 28);
+      // PoC: no horizontal margin in landscape so the layout extends to the
+      // full screen width.
+      get_dip_pref_oriented(dm, "horizontal_margin", 3, 0);
     double_tap_lock_shift = _prefs.getBoolean("lock_double_tap", false);
     characterSize =
       _prefs.getFloat("character_size", 1.15f)
@@ -302,7 +306,9 @@ public final class Config
 
   final boolean get_split_layout()
   {
-    switch (_prefs.getString("split_layout", "wide"))
+    // PoC: The layout must extend to the full screen width in landscape,
+    // hence "never" instead of "wide" as the default.
+    switch (_prefs.getString("split_layout", "never"))
     {
       case "wide": return wide_screen;
       case "landscape": return orientation_landscape;
