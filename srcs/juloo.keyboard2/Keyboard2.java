@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.PixelFormat;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.inputmethodservice.InputMethodService;
@@ -295,12 +296,32 @@ public class Keyboard2 extends InputMethodService
     updateSoftInputWindowLayoutParams();
   }
 
+  @Override
+  public void onWindowShown()
+  {
+    super.onWindowShown();
+    // PoC: Re-apply the window parameters and force the insets to be
+    // recomputed once the window is shown. [onComputeInsets] can be
+    // dispatched before the decor view has been laid out (height 0), in
+    // which case the framework fallback insets would let the app behind
+    // resize. A layout pass guarantees the no-resize insets are computed
+    // from the final geometry (insurance, e.g. for the first show).
+    updateSoftInputWindowLayoutParams();
+    getWindow().getWindow().getDecorView().requestLayout();
+  }
+
   private void updateSoftInputWindowLayoutParams() {
     final Window window = getWindow().getWindow();
     // PoC: Make the window background transparent so the app behind (e.g.
     // Termux) is visible through the semi-transparent keyboard.
     window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     window.setNavigationBarColor(Color.TRANSPARENT);
+    // PoC: Request a per-pixel-alpha surface and remove any dim behind the
+    // window, so the transparent background is really rendered as transparent
+    // on every device (insurance against OEM window tweaks).
+    window.setFormat(PixelFormat.TRANSLUCENT);
+    window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+    window.setDimAmount(0.0f);
     // On API >= 35, Keyboard2View behaves as edge-to-edge
     // APIs 30 to 34 have visual artifact when edge-to-edge is enabled
     if (VERSION.SDK_INT >= 35)
