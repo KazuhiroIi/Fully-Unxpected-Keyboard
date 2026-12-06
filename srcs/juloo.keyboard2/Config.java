@@ -171,7 +171,7 @@ public final class Config
     // Keyboard opacity
     // PoC: semi-transparent by default so the app behind is visible through
     // the keys (tunable with the opacity settings).
-    keyboardOpacity = _prefs.getInt("keyboard_opacity", 30) * 255 / 100;
+    keyboardOpacity = _prefs.getInt("keyboard_opacity", 0) * 255 / 100;
     keyOpacity = _prefs.getInt("key_opacity", 50) * 255 / 100;
     keyActivatedOpacity = _prefs.getInt("key_activated_opacity", 100) * 255 / 100;
     // keyboard border settings
