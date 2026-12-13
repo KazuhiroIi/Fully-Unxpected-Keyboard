@@ -50,6 +50,9 @@
     （`Config.refresh()` と `res/xml/settings.xml`）
 - キー幅は `Keyboard2View.onMeasure()` が画面幅から `keysWidth` 単位で
   等分するため、分割を無効化すれば既存配列が自動的にフル幅に伸びる。
+- **フェーズ 2 での方針変更注記**: 両手持ち・親指二本での横画面操作を前提とするため、
+  フェーズ 2 では `split_layout` の既定値を `never` から **`landscape`**
+  （横画面でのみ左右 2 分割）へ変更し、`CONFIG_VERSION` 5→6 で既存環境も移行するようにした。
 
 ## ビルド結果
 

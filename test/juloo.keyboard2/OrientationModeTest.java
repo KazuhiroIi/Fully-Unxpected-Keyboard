@@ -7,7 +7,7 @@ import java.util.Set;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-/** Tests for landscape fullscreen height calculation and v4 -> v5 config migration. */
+/** Tests for landscape fullscreen height calculation and v4 -> v6 config migration. */
 public class OrientationModeTest
 {
   static final float EPS = 1e-3f;
@@ -96,7 +96,7 @@ public class OrientationModeTest
   }
 
   @Test
-  public void migrate_v4_to_v5_updates_poc_landscape_defaults()
+  public void migrate_v4_updates_poc_landscape_defaults_and_split_layout()
   {
     InMemoryPrefs prefs = new InMemoryPrefs();
     prefs.data.put("version", 4);
@@ -107,15 +107,16 @@ public class OrientationModeTest
 
     Config.migrate(prefs);
 
-    assertEquals(5, prefs.getInt("version", 0));
+    assertEquals(6, prefs.getInt("version", 0));
     assertEquals(100, prefs.getInt("keyboard_height_landscape", -1));
     assertEquals(100, prefs.getInt("keyboard_height_landscape_unfolded", -1));
     assertEquals(0, prefs.getInt("margin_bottom_landscape", -1));
     assertEquals(0, prefs.getInt("margin_bottom_landscape_unfolded", -1));
+    assertEquals("landscape", prefs.getString("split_layout", null));
   }
 
   @Test
-  public void migrate_v4_to_v5_preserves_custom_bottom_margin()
+  public void migrate_v4_preserves_custom_bottom_margin()
   {
     InMemoryPrefs prefs = new InMemoryPrefs();
     prefs.data.put("version", 4);
@@ -124,24 +125,65 @@ public class OrientationModeTest
 
     Config.migrate(prefs);
 
-    assertEquals(5, prefs.getInt("version", 0));
+    assertEquals(6, prefs.getInt("version", 0));
     assertEquals(100, prefs.getInt("keyboard_height_landscape", -1));
     assertEquals(12, prefs.getInt("margin_bottom_landscape", -1));
+    assertEquals("landscape", prefs.getString("split_layout", null));
   }
 
   @Test
-  public void migrate_v5_is_noop()
+  public void migrate_v5_to_v6_updates_unset_and_never_split_layout()
+  {
+    InMemoryPrefs unsetPrefs = new InMemoryPrefs();
+    unsetPrefs.data.put("version", 5);
+    unsetPrefs.data.put("keyboard_height_landscape", 75);
+    unsetPrefs.data.put("margin_bottom_landscape", 3);
+
+    Config.migrate(unsetPrefs);
+
+    assertEquals(6, unsetPrefs.getInt("version", 0));
+    assertEquals(75, unsetPrefs.getInt("keyboard_height_landscape", -1));
+    assertEquals(3, unsetPrefs.getInt("margin_bottom_landscape", -1));
+    assertEquals("landscape", unsetPrefs.getString("split_layout", null));
+
+    InMemoryPrefs neverPrefs = new InMemoryPrefs();
+    neverPrefs.data.put("version", 5);
+    neverPrefs.data.put("split_layout", "never");
+
+    Config.migrate(neverPrefs);
+
+    assertEquals(6, neverPrefs.getInt("version", 0));
+    assertEquals("landscape", neverPrefs.getString("split_layout", null));
+  }
+
+  @Test
+  public void migrate_v5_to_v6_preserves_explicit_wide_split_layout()
   {
     InMemoryPrefs prefs = new InMemoryPrefs();
     prefs.data.put("version", 5);
-    prefs.data.put("keyboard_height_landscape", 75);
-    prefs.data.put("margin_bottom_landscape", 3);
+    prefs.data.put("split_layout", "wide");
 
     Config.migrate(prefs);
 
-    assertEquals(5, prefs.getInt("version", 0));
+    assertEquals(6, prefs.getInt("version", 0));
+    assertEquals("wide", prefs.getString("split_layout", null));
+  }
+
+  @Test
+  public void migrate_v6_is_noop()
+  {
+    InMemoryPrefs prefs = new InMemoryPrefs();
+    prefs.data.put("version", 6);
+    prefs.data.put("keyboard_height_landscape", 75);
+    prefs.data.put("margin_bottom_landscape", 3);
+    prefs.data.put("split_layout", "never");
+
+    Config.migrate(prefs);
+
+    assertEquals(6, prefs.getInt("version", 0));
     assertEquals(75, prefs.getInt("keyboard_height_landscape", -1));
     assertEquals(3, prefs.getInt("margin_bottom_landscape", -1));
+    assertEquals("never", prefs.getString("split_layout", null));
   }
 
   /** Minimal in-memory SharedPreferences stub for pure JVM unit tests. */

@@ -321,9 +321,8 @@ public final class Config
 
   final boolean get_split_layout()
   {
-    // PoC: The layout must extend to the full screen width in landscape,
-    // hence "never" instead of "wide" as the default.
-    switch (_prefs.getString("split_layout", "never"))
+    // Landscape uses split layout by default for two-thumb typing.
+    switch (_prefs.getString("split_layout", "landscape"))
     {
       case "wide": return wide_screen;
       case "landscape": return orientation_landscape;
@@ -361,7 +360,7 @@ public final class Config
 
   /** Config migrations. */
 
-  private static int CONFIG_VERSION = 5;
+  private static int CONFIG_VERSION = 6;
 
   public static void migrate(SharedPreferences prefs)
   {
@@ -412,6 +411,13 @@ public final class Config
           e.putInt("margin_bottom_landscape_unfolded", 0);
         // Fallthrough
       case 5:
+        // Default landscape to split layout for two-thumb typing; update
+        // unset or PoC "never" values while preserving explicit choices like "wide".
+        if (!prefs.contains("split_layout")
+            || "never".equals(prefs.getString("split_layout", "never")))
+          e.putString("split_layout", "landscape");
+        // Fallthrough
+      case 6:
       default: break;
     }
     e.apply();
