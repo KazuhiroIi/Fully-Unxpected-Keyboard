@@ -46,6 +46,9 @@ public class Keyboard2View extends View
   private float _marginRight;
   private float _marginLeft;
   private float _marginBottom;
+  private boolean _is_main_keyboard = false;
+  private View _candidates_view = null;
+  private int _insets_top = 0;
   private int _insets_left = 0;
   private int _insets_right = 0;
   private int _insets_bottom = 0;
@@ -87,12 +90,24 @@ public class Keyboard2View extends View
     return null;
   }
 
+  public void setMainKeyboard(boolean isMain)
+  {
+    _is_main_keyboard = isMain;
+  }
+
+  public void setCandidatesView(View candidatesView)
+  {
+    _candidates_view = candidatesView;
+  }
+
   public void refresh_navigation_bar(Context context)
   {
     if (VERSION.SDK_INT < 21)
       return;
     // The intermediate Window is a [Dialog].
     Window w = getParentWindow(context);
+    if (w == null)
+      return;
     w.setNavigationBarColor(_theme.colorNavBar);
     if (VERSION.SDK_INT < 26)
       return;
@@ -263,6 +278,57 @@ public class Keyboard2View extends View
     VibratorCompat.vibrate(this, _config, VibratorCompat.Mode.TAP);
   }
 
+  static float computeLandscapeRowHeight(
+      int windowHeight, int insetsTop, int insetsBottom,
+      int candidatesHeight, float marginTop, float marginBottom,
+      int heightPercent, float keysHeight)
+  {
+    if (keysHeight <= 0f)
+      return 1f;
+    float available = windowHeight - insetsTop - insetsBottom
+        - candidatesHeight - marginTop - marginBottom;
+    if (available <= 0f)
+      return 1f;
+    float target = available * (heightPercent / 100f);
+    return Math.max(1f, target / keysHeight);
+  }
+
+  private int getAvailableWindowHeight(DisplayMetrics dm)
+  {
+    if (VERSION.SDK_INT >= 30)
+    {
+      WindowManager wm = (WindowManager)getContext().getSystemService(Context.WINDOW_SERVICE);
+      if (wm != null)
+      {
+        WindowMetrics metrics = wm.getCurrentWindowMetrics();
+        int boundsHeight = metrics.getBounds().height();
+        if (VERSION.SDK_INT >= 35)
+        {
+          // Edge-to-edge: IME window spans full bounds; [_insets_top] and
+          // [_insets_bottom] are subtracted by [computeLandscapeRowHeight].
+          return boundsHeight;
+        }
+        Insets sysBars = metrics.getWindowInsets()
+            .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars());
+        return boundsHeight - sysBars.top - sysBars.bottom;
+      }
+    }
+    return dm.heightPixels;
+  }
+
+  private int getCandidatesHeight()
+  {
+    if (_candidates_view == null || _candidates_view.getVisibility() != View.VISIBLE)
+      return 0;
+    int h = _candidates_view.getMeasuredHeight();
+    if (h > 0)
+      return h;
+    if (_candidates_view.getLayoutParams() != null
+        && _candidates_view.getLayoutParams().height > 0)
+      return _candidates_view.getLayoutParams().height;
+    return 0;
+  }
+
   @Override
   public void onMeasure(int wSpec, int hSpec)
   {
@@ -272,7 +338,20 @@ public class Keyboard2View extends View
     _marginRight = Math.max(_config.horizontal_margin, _insets_right);
     _marginBottom = _config.margin_bottom + _insets_bottom;
     _keyWidth = (width - _marginLeft - _marginRight) / _keyboard.keysWidth;
-    _tc = new Theme.Computed(_theme, _config, _keyWidth, _keyboard);
+    float rowHeightOverride = -1f;
+    if (_is_main_keyboard && _config.orientation_landscape)
+    {
+      rowHeightOverride = computeLandscapeRowHeight(
+          getAvailableWindowHeight(dm),
+          _insets_top,
+          _insets_bottom,
+          getCandidatesHeight(),
+          _config.marginTop,
+          _config.margin_bottom,
+          _config.keyboardHeightPercent,
+          _keyboard.keysHeight);
+    }
+    _tc = new Theme.Computed(_theme, _config, _keyWidth, _keyboard, rowHeightOverride);
     // Compute the size of labels based on the width or the height of keys. The
     // margin around keys is taken into account. Keys normal aspect ratio is
     // assumed to be 3/2 for a 10 columns layout. It's generally more, the
@@ -320,9 +399,15 @@ public class Keyboard2View extends View
       WindowInsets.Type.systemBars()
       | WindowInsets.Type.displayCutout();
     Insets insets = wi.getInsets(insets_types);
-    _insets_left = insets.left;
-    _insets_right = insets.right;
-    _insets_bottom = insets.bottom;
+    if (_insets_top != insets.top || _insets_left != insets.left
+        || _insets_right != insets.right || _insets_bottom != insets.bottom)
+    {
+      _insets_top = insets.top;
+      _insets_left = insets.left;
+      _insets_right = insets.right;
+      _insets_bottom = insets.bottom;
+      requestLayout();
+    }
     return WindowInsets.CONSUMED;
   }
 

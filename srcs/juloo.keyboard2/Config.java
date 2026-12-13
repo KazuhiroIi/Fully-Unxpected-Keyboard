@@ -54,8 +54,10 @@ public final class Config
   public long longPressInterval;
   public boolean keyrepeat_enabled;
   public float margin_bottom;
+  public int keyboardHeightPercent;
   public int keyboard_rows_height_pixels;
   public int screenHeightPixels;
+  public boolean push_up_app;
   public float horizontal_margin;
   public float key_vertical_margin;
   public float key_horizontal_margin;
@@ -131,18 +133,20 @@ public final class Config
     float characterSizeScale = 1.f;
     String show_numpad_s = _prefs.getString("show_numpad", "never");
     show_numpad = "always".equals(show_numpad_s);
-    int keyboardHeightPercent;
     if (orientation_landscape)
     {
       if ("landscape".equals(show_numpad_s))
         show_numpad = true;
-      keyboardHeightPercent = _prefs.getInt(foldable_unfolded ? "keyboard_height_landscape_unfolded" : "keyboard_height_landscape", 50);
+      keyboardHeightPercent = _prefs.getInt(foldable_unfolded ? "keyboard_height_landscape_unfolded" : "keyboard_height_landscape", 100);
       characterSizeScale = 1.25f;
     }
     else
     {
       keyboardHeightPercent = _prefs.getInt(foldable_unfolded ? "keyboard_height_unfolded" : "keyboard_height", 35);
     }
+    push_up_app = orientation_landscape
+      ? _prefs.getBoolean("push_up_app_landscape", false)
+      : _prefs.getBoolean("push_up_app_portrait", true);
     layouts = LayoutsPreference.load_from_preferences(res, _prefs);
     inverse_numpad = _prefs.getString("numpad_layout", "default").equals("low_first");
     String number_row = _prefs.getString("number_row", "no_number_row");
@@ -165,16 +169,19 @@ public final class Config
     longPressTimeout = _prefs.getInt("longpress_timeout", 600);
     longPressInterval = _prefs.getInt("longpress_interval", 65);
     keyrepeat_enabled = _prefs.getBoolean("keyrepeat_enabled", true);
-    margin_bottom = get_dip_pref_oriented(dm, "margin_bottom", 7, 3);
+    margin_bottom = get_dip_pref_oriented(dm, "margin_bottom", 7, 0);
     key_vertical_margin = get_dip_pref(dm, "key_vertical_margin", 1.5f) / 100;
     key_horizontal_margin = get_dip_pref(dm, "key_horizontal_margin", 2) / 100;
     // Label brightness is used as the alpha channel
     labelBrightness = _prefs.getInt("label_brightness", 100) * 255 / 100;
-    // Keyboard opacity
-    // PoC: semi-transparent by default so the app behind is visible through
-    // the keys (tunable with the opacity settings).
-    keyboardOpacity = _prefs.getInt("keyboard_opacity", 0) * 255 / 100;
-    keyOpacity = _prefs.getInt("key_opacity", 50) * 255 / 100;
+    // Keyboard opacity (split per orientation: opaque in portrait by default,
+    // semi-transparent in landscape so the app behind stays readable).
+    keyboardOpacity = (orientation_landscape
+        ? _prefs.getInt("keyboard_opacity_landscape", 0)
+        : _prefs.getInt("keyboard_opacity_portrait", 100)) * 255 / 100;
+    keyOpacity = (orientation_landscape
+        ? _prefs.getInt("key_opacity_landscape", 50)
+        : _prefs.getInt("key_opacity_portrait", 100)) * 255 / 100;
     keyActivatedOpacity = _prefs.getInt("key_activated_opacity", 100) * 255 / 100;
     // keyboard border settings
     borderConfig = _prefs.getBoolean("border_config", false);
@@ -183,9 +190,15 @@ public final class Config
     screenHeightPixels = dm.heightPixels;
     // Row height is proportional to the screen size.
     // The keyboard is keyboardHeightPercent of the screen height on 16/9
-    // screens (or less) and with a 3.95 high layout (in KeyboardData unit)
+    // screens (or less) and with a 3.95 high layout (in KeyboardData unit).
+    // In landscape, the main keyboard computes its fullscreen height directly
+    // from [keyboardHeightPercent], while auxiliary views (CandidatesView,
+    // emoji/clipboard bottom rows) use this capped value so they stay compact.
     float base_height = Math.min(dm.heightPixels, dm.widthPixels * 16.f / 9.f);
-    keyboard_rows_height_pixels = (int)(base_height * keyboardHeightPercent / 395);
+    int rows_height_percent = orientation_landscape
+        ? Math.min(keyboardHeightPercent, 50)
+        : keyboardHeightPercent;
+    keyboard_rows_height_pixels = (int)(base_height * rows_height_percent / 395);
     horizontal_margin =
       // PoC: no horizontal margin in landscape so the layout extends to the
       // full screen width.
@@ -348,7 +361,7 @@ public final class Config
 
   /** Config migrations. */
 
-  private static int CONFIG_VERSION = 4;
+  private static int CONFIG_VERSION = 5;
 
   public static void migrate(SharedPreferences prefs)
   {
@@ -389,6 +402,16 @@ public final class Config
             prefs.getBoolean("switch_input_immediate", false) ? "prev" : "picker");
         // Fallthrough
       case 4:
+        // Landscape defaults to fullscreen height (100%) and 0dp bottom margin.
+        // Update persisted PoC values so overwrite installs pick up the new defaults.
+        e.putInt("keyboard_height_landscape", 100);
+        e.putInt("keyboard_height_landscape_unfolded", 100);
+        if (prefs.getInt("margin_bottom_landscape", 3) == 3)
+          e.putInt("margin_bottom_landscape", 0);
+        if (prefs.getInt("margin_bottom_landscape_unfolded", 3) == 3)
+          e.putInt("margin_bottom_landscape_unfolded", 0);
+        // Fallthrough
+      case 5:
       default: break;
     }
     e.apply();

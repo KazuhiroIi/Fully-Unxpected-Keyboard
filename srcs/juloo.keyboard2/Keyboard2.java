@@ -165,6 +165,8 @@ public class Keyboard2 extends InputMethodService
     _keyboard_container_view = (ViewGroup)inflate_view(R.layout.keyboard);
     _keyboard_layout_view = (Keyboard2View)_keyboard_container_view.findViewById(R.id.keyboard_view);
     _candidates_view = (CandidatesView)_keyboard_container_view.findViewById(R.id.candidates_view);
+    _keyboard_layout_view.setMainKeyboard(true);
+    _keyboard_layout_view.setCandidatesView(_candidates_view);
   }
 
   InputMethodManager get_imm()
@@ -221,6 +223,7 @@ public class Keyboard2 extends InputMethodService
       _keyeventhandler.dictionary_changed();
     }
     _candidates_view.setVisibility(should_show ? View.VISIBLE : View.GONE);
+    _keyboard_layout_view.requestLayout();
   }
 
   /** Might re-create the keyboard view. [_keyboard_layout_view.setKeyboard()] and
@@ -296,29 +299,43 @@ public class Keyboard2 extends InputMethodService
     updateSoftInputWindowLayoutParams();
   }
 
+  private void refresh_window_and_insets()
+  {
+    if (getWindow() == null || getWindow().getWindow() == null)
+      return;
+    updateSoftInputWindowLayoutParams();
+    View decor = getWindow().getWindow().getDecorView();
+    if (decor != null)
+    {
+      decor.requestApplyInsets();
+      decor.requestLayout();
+    }
+  }
+
   @Override
   public void onWindowShown()
   {
     super.onWindowShown();
-    // PoC: Re-apply the window parameters and force the insets to be
-    // recomputed once the window is shown. [onComputeInsets] can be
-    // dispatched before the decor view has been laid out (height 0), in
-    // which case the framework fallback insets would let the app behind
-    // resize. A layout pass guarantees the no-resize insets are computed
-    // from the final geometry (insurance, e.g. for the first show).
-    updateSoftInputWindowLayoutParams();
-    getWindow().getWindow().getDecorView().requestLayout();
+    // Re-apply the window parameters and force the insets to be recomputed
+    // once the window is shown. [onComputeInsets] can be dispatched before
+    // the decor view has been laid out (height 0), in which case the
+    // framework fallback insets would let the app behind resize.
+    refresh_window_and_insets();
   }
 
   private void updateSoftInputWindowLayoutParams() {
     final Window window = getWindow().getWindow();
-    // PoC: Make the window background transparent so the app behind (e.g.
-    // Termux) is visible through the semi-transparent keyboard.
+    // Keep the window background transparent so semi-transparent modes (e.g.
+    // landscape overlay) reveal the app behind while opaque modes draw their
+    // own background via [_keyboard_container_view].
     window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-    window.setNavigationBarColor(Color.TRANSPARENT);
-    // PoC: Request a per-pixel-alpha surface and remove any dim behind the
-    // window, so the transparent background is really rendered as transparent
-    // on every device (insurance against OEM window tweaks).
+    if (VERSION.SDK_INT < 35 && _config != null && _config.keyboardOpacity == 255
+        && _keyboard_layout_view != null)
+      _keyboard_layout_view.refresh_navigation_bar(this);
+    else
+      window.setNavigationBarColor(Color.TRANSPARENT);
+    // Request a per-pixel-alpha surface and remove any dim behind the window,
+    // so transparent backgrounds render as transparent on every device.
     window.setFormat(PixelFormat.TRANSLUCENT);
     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
     window.setDimAmount(0.0f);
@@ -404,10 +421,21 @@ public class Keyboard2 extends InputMethodService
   }
 
   @Override
+  public void onConfigurationChanged(Configuration newConfig)
+  {
+    super.onConfigurationChanged(newConfig);
+    refresh_config();
+    _currentSpecialLayout = refresh_special_layout();
+    _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_window_and_insets();
+  }
+
+  @Override
   public void onSharedPreferenceChanged(SharedPreferences _prefs, String _key)
   {
     refresh_config();
     _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_window_and_insets();
   }
 
   @Override
@@ -421,11 +449,12 @@ public class Keyboard2 extends InputMethodService
   public void onComputeInsets(InputMethodService.Insets outInsets)
   {
     super.onComputeInsets(outInsets);
-    // PoC: The keyboard is a semi-transparent overlay drawn over the app.
-    // Report the whole window as the IME area so the app behind is neither
-    // resized nor panned. The keyboard itself must stay touchable, which
-    // would otherwise be derived from [visibleTopInsets], hence the explicit
-    // touchable region.
+    if (_config == null || _config.push_up_app)
+      return;
+    // Overlay mode (no push-up): report the whole window as non-overlapping
+    // so the app behind is neither resized nor panned. The keyboard itself
+    // must stay touchable, which would otherwise be derived from
+    // [visibleTopInsets], hence the explicit touchable region.
     View decor = getWindow().getWindow().getDecorView();
     int window_height = decor.getHeight();
     if (window_height > 0)
